@@ -162,3 +162,51 @@ def get_sample_leaks() -> list[dict[str, Any]]:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to load sample dataset: {str(exc)}",
         ) from exc
+
+
+# --- Chat Assistant Models & Endpoint ---
+
+class ChatMessage(BaseModel):
+    """A single chat message with role and text."""
+    role: str = Field(..., description="Message role: 'user' or 'model'")
+    text: str = Field(..., description="Message text content")
+
+
+class ChatRequest(BaseModel):
+    """Payload for chat assistant requests."""
+    message: str = Field(..., min_length=1, description="User's chat message")
+    history: list[ChatMessage] = Field(
+        default_factory=list, description="Prior conversation history"
+    )
+    report_context: dict[str, Any] | None = Field(
+        default=None, description="Serialized ThreatIntelReport for grounding context"
+    )
+
+
+class ChatResponse(BaseModel):
+    """Chat assistant response."""
+    reply: str = Field(..., description="Assistant's response text")
+    available: bool = Field(
+        default=True, description="Whether the chat service is configured and available"
+    )
+
+
+@app.post("/api/chat", response_model=ChatResponse, tags=["Chat"])
+def chat_with_assistant(payload: ChatRequest) -> ChatResponse:
+    """
+    Send a message to the Gemini-powered Cyber Security Assistant.
+    Optionally includes analysis context for grounded, contextual answers.
+    """
+    from src.chat_assistant import chat
+
+    history = [{"role": m.role, "text": m.text} for m in payload.history]
+
+    reply = chat(
+        user_message=payload.message,
+        conversation_history=history,
+        report_context=payload.report_context,
+    )
+
+    is_available = "not available" not in reply.lower() and "GEMINI_API_KEY" not in reply
+    return ChatResponse(reply=reply, available=is_available)
+

@@ -548,3 +548,51 @@ class TestPlainEnglishExplainer:
         assessment = explainer.assess(empty_report)
         assert assessment.risk_score == 0
         assert assessment.threat_level == "LOW"
+
+
+# ==========================================
+# 8. Chat Assistant Endpoint Tests
+# ==========================================
+
+class TestChatAssistant:
+    """Unit and route tests for the Gemini Chat Assistant."""
+
+    def test_api_chat_without_api_key(self, api_client: TestClient) -> None:
+        """When GEMINI_API_KEY is not set, chat endpoint should return helpful notice."""
+        payload = {
+            "message": "Is this email dangerous?",
+            "history": [],
+            "report_context": None,
+        }
+        response = api_client.post("/api/chat", json=payload)
+        assert response.status_code == 200
+        data = response.json()
+        assert "reply" in data
+        assert "available" in data
+
+    def test_api_chat_with_mock_gemini(self, api_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Verify chat endpoint with mocked Gemini response."""
+        from unittest.mock import MagicMock
+        import src.chat_assistant as ca
+
+        mock_client = MagicMock()
+        mock_response = MagicMock()
+        mock_response.text = "This message is a LockBit ransomware extortion attempt."
+        mock_client.models.generate_content.return_value = mock_response
+
+        monkeypatch.setattr(ca, "_get_client", lambda: mock_client)
+
+        payload = {
+            "message": "What kind of ransomware is this?",
+            "history": [{"role": "user", "text": "Hello"}],
+            "report_context": {
+                "threat_actors": ["LockBit 3.0"],
+                "plain_assessment": {"risk_score": 85, "threat_level": "CRITICAL", "threat_scenario": "Ransomware & Extortion"},
+            },
+        }
+
+        response = api_client.post("/api/chat", json=payload)
+        assert response.status_code == 200
+        data = response.json()
+        assert "LockBit" in data["reply"]
+        assert data["available"] is True

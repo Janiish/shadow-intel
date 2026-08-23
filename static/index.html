@@ -396,6 +396,37 @@
         </div>
     </footer>
 
+    <!-- FLOATING CHATBOX -->
+    <div class="chatbox-fab" id="chatbox-fab" title="Ask the Cyber Security Assistant">
+        <i class="fas fa-robot"></i>
+    </div>
+
+    <div class="chatbox-container" id="chatbox-container">
+        <div class="chatbox-header">
+            <div class="chatbox-header-left">
+                <div class="chatbox-avatar"><i class="fas fa-robot"></i></div>
+                <div>
+                    <div class="chatbox-title">Cyber Security Assistant</div>
+                    <div class="chatbox-subtitle" id="chatbox-status">Powered by Gemini</div>
+                </div>
+            </div>
+            <button class="chatbox-close-btn" id="chatbox-close" title="Close Chat"><i class="fas fa-xmark"></i></button>
+        </div>
+
+        <div class="chatbox-messages" id="chatbox-messages">
+            <div class="chat-msg assistant">
+                <div class="chat-msg-bubble">
+                    👋 Hi! I'm your Cyber Security Assistant. Run an analysis first, then ask me anything about the results — like "Is this message dangerous?", "What does this CVE mean?", or "What should I do?"
+                </div>
+            </div>
+        </div>
+
+        <div class="chatbox-input-area">
+            <input type="text" id="chatbox-input" class="chatbox-input" placeholder="Ask about the analysis..." autocomplete="off">
+            <button id="chatbox-send" class="chatbox-send-btn" title="Send"><i class="fas fa-paper-plane"></i></button>
+        </div>
+    </div>
+
     <!-- App Logic -->
     <script src="/static/app.js"></script>
 </body>

@@ -692,3 +692,134 @@ function escapeHtml(str) {
         "'": '&#39;'
     }[m]));
 }
+
+
+// =========================================
+// CHATBOX — Gemini-Powered Cyber Security Assistant
+// =========================================
+let chatHistory = [];
+let chatOpen = false;
+
+function setupChatbox() {
+    const fab = document.getElementById('chatbox-fab');
+    const container = document.getElementById('chatbox-container');
+    const closeBtn = document.getElementById('chatbox-close');
+    const input = document.getElementById('chatbox-input');
+    const sendBtn = document.getElementById('chatbox-send');
+
+    if (!fab || !container) return;
+
+    // Toggle open/close
+    fab.addEventListener('click', () => {
+        chatOpen = true;
+        container.classList.add('open');
+        fab.classList.add('hidden');
+        input.focus();
+    });
+
+    closeBtn.addEventListener('click', () => {
+        chatOpen = false;
+        container.classList.remove('open');
+        fab.classList.remove('hidden');
+    });
+
+    // Send on button click
+    sendBtn.addEventListener('click', () => sendChatMessage());
+
+    // Send on Enter
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendChatMessage();
+        }
+    });
+}
+
+async function sendChatMessage() {
+    const input = document.getElementById('chatbox-input');
+    const sendBtn = document.getElementById('chatbox-send');
+    const message = input.value.trim();
+    if (!message) return;
+
+    // Add user message to UI
+    appendChatMessage('user', message);
+    chatHistory.push({ role: 'user', text: message });
+    input.value = '';
+    input.disabled = true;
+    sendBtn.disabled = true;
+
+    // Show typing indicator
+    const typingEl = appendTypingIndicator();
+
+    // Build request payload
+    const payload = {
+        message: message,
+        history: chatHistory.slice(0, -1), // exclude the message we just sent (it's in `message`)
+        report_context: currentReport || null,
+    };
+
+    try {
+        const res = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+
+        const data = await res.json();
+        const reply = data.reply || 'Sorry, I could not generate a response.';
+
+        // Remove typing indicator and show reply
+        typingEl.remove();
+        appendChatMessage('assistant', reply);
+        chatHistory.push({ role: 'model', text: reply });
+
+        // Update status if unavailable
+        if (!data.available) {
+            document.getElementById('chatbox-status').textContent = '⚠️ API key required';
+        }
+
+    } catch (e) {
+        typingEl.remove();
+        appendChatMessage('assistant', '⚠️ Connection error. Please check that the server is running.');
+    } finally {
+        input.disabled = false;
+        sendBtn.disabled = false;
+        input.focus();
+    }
+}
+
+function appendChatMessage(role, text) {
+    const container = document.getElementById('chatbox-messages');
+    const msgDiv = document.createElement('div');
+    msgDiv.className = `chat-msg ${role}`;
+
+    const bubble = document.createElement('div');
+    bubble.className = 'chat-msg-bubble';
+    bubble.textContent = text;
+
+    msgDiv.appendChild(bubble);
+    container.appendChild(msgDiv);
+    container.scrollTop = container.scrollHeight;
+}
+
+function appendTypingIndicator() {
+    const container = document.getElementById('chatbox-messages');
+    const msgDiv = document.createElement('div');
+    msgDiv.className = 'chat-msg assistant';
+    msgDiv.id = 'typing-indicator-msg';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'chat-msg-bubble';
+    bubble.innerHTML = '<div class="typing-indicator"><span></span><span></span><span></span></div>';
+
+    msgDiv.appendChild(bubble);
+    container.appendChild(msgDiv);
+    container.scrollTop = container.scrollHeight;
+    return msgDiv;
+}
+
+// Initialize chatbox alongside everything else
+document.addEventListener('DOMContentLoaded', () => {
+    setupChatbox();
+});
+
