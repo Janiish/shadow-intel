@@ -10,12 +10,15 @@ import json
 import logging
 import os
 from typing import Any
+from dotenv import load_dotenv
+
+load_dotenv()
 
 logger = logging.getLogger(__name__)
 
 # Lazy-loaded Gemini client
 _client = None
-_MODEL_ID = "gemini-2.0-flash"
+_MODEL_ID = "gemini-3.6-flash"
 
 
 def _get_client():
