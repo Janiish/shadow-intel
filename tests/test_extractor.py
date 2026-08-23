@@ -1,19 +1,24 @@
 """
 Pytest unit and integration test suite for shadow-intel CTI extraction engine.
+Covers regex observables, GLiNER NER, STIX 2.1 serialization, Neo4j persistence, and FastAPI routes.
 """
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
+from fastapi.testclient import TestClient
 
+from src.api import app, pipeline_instance
 from src.gliner_extractor import GLiNERThreatExtractor
+from src.graph_writer import Neo4jThreatWriter
 from src.pipeline import ThreatPipeline
 from src.regex_extractor import RegexThreatExtractor
 from src.schemas import CryptoWallet, ExtractedEntity, ThreatIntelReport
+from src.stix_exporter import export_to_stix
 
 
 @pytest.fixture
@@ -29,6 +34,38 @@ def sample_leaks() -> list[dict]:
     with open(data_path, "r", encoding="utf-8") as f:
         return json.load(f)
 
+
+@pytest.fixture
+def sample_report() -> ThreatIntelReport:
+    """Provides a synthetic ThreatIntelReport for serialization and graph testing."""
+    return ThreatIntelReport(
+        raw_text="LockBit 3.0 attacked Acme Health using CVE-2024-3094 from C2 194.26.29.112.",
+        threat_actors=["LockBit 3.0"],
+        malware_families=["StealC"],
+        targeted_organizations=["Acme Health"],
+        cves=["CVE-2024-3094"],
+        ip_addresses=["194.26.29.112"],
+        crypto_wallets=[CryptoWallet(currency="BTC", address="bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh")],
+        upi_ids=["cyberops.shadow@okaxis"],
+        hashes={"md5": [], "sha1": [], "sha256": ["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"]},
+        all_entities=[
+            ExtractedEntity(value="194.26.29.112", entity_type="ip_address", confidence=1.0, source="regex"),
+            ExtractedEntity(value="LockBit 3.0", entity_type="threat actor", confidence=0.95, source="gliner"),
+        ],
+        processing_time_ms=12.5,
+        timestamp="2026-08-23T07:00:00Z",
+    )
+
+
+@pytest.fixture
+def api_client() -> TestClient:
+    """Provides a FastAPI test client."""
+    return TestClient(app)
+
+
+# ==========================================
+# 1. Deterministic Regex Extractor Tests
+# ==========================================
 
 class TestRegexExtractor:
     """Unit tests for deterministic regex extractor."""
@@ -89,11 +126,7 @@ class TestRegexExtractor:
         assert addresses["3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"] == "BTC"
 
     def test_extract_monero_addresses(self, regex_extractor: RegexThreatExtractor) -> None:
-        # Standard 95-char XMR address starting with 4
         xmr_std = "44AFFq5AxmMNXiYe6snJBqH3Y5aBrHsRTWbMwHZJhPo7PNLkJ5ALn55y4GmBpUqQBiWBwoybTQCBiMrxYg8nAfNVTNTVHDC"
-        # Integrated 106-char XMR address starting with 4
-        xmr_integrated = "4J5B2wZzVj8bQ6tA7UaD2UeV7xK2v9y7qG4v8b1b2v3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3"
-        # Subaddress 95-char XMR address starting with 8
         xmr_sub = "888tNkZrPN6JsEgekjMnABU4TBzc2Dt29EPAvkFxbTNsLTnT3Turutc12tQjdXZD6QK2dyA31Kt5PxSU6BhznYFi6ET5KRF"
 
         text = f"XMR standard: {xmr_std} and subaddress: {xmr_sub}"
@@ -134,13 +167,16 @@ class TestRegexExtractor:
         assert not any("company.org" in u for u in upis)
 
 
+# ==========================================
+# 2. GLiNER Named Entity Recognition Tests
+# ==========================================
+
 class TestGLiNERExtractor:
     """Unit tests for GLiNERThreatExtractor."""
 
     def test_entity_cleanup_and_deduplication(self) -> None:
         extractor = GLiNERThreatExtractor(lazy_load=True)
 
-        # Mock model response with punctuation and duplicate mentions
         mock_model = MagicMock()
         mock_model.predict_entities.return_value = [
             {"text": "LockBit 3.0,", "label": "threat actor", "score": 0.88},
@@ -152,10 +188,9 @@ class TestGLiNERExtractor:
 
         entities = extractor.extract("Sample raw threat intelligence text.")
 
-        # Assert punctuation stripped
         entity_dict = {e["text"]: e for e in entities}
         assert "LockBit 3.0" in entity_dict
-        assert entity_dict["LockBit 3.0"]["score"] == 0.95  # Retained higher score
+        assert entity_dict["LockBit 3.0"]["score"] == 0.95
         assert "AgentTesla" in entity_dict
         assert "St. Jude Health System" in entity_dict
 
@@ -165,11 +200,14 @@ class TestGLiNERExtractor:
         assert extractor.extract("   ") == []
 
 
+# ==========================================
+# 3. Pipeline Synthesis Tests
+# ==========================================
+
 class TestThreatPipeline:
-    """Integration and end-to-end tests for ThreatPipeline."""
+    """Integration tests for ThreatPipeline."""
 
     def test_pipeline_fuse_and_synthesize(self) -> None:
-        # Mock GLiNER for deterministic, fast pipeline integration testing
         mock_gliner = MagicMock()
         mock_gliner.extract.return_value = [
             {"text": "LockBit 3.0", "label": "threat actor", "score": 0.96},
@@ -188,7 +226,6 @@ class TestThreatPipeline:
 
         report = pipeline.analyze(raw_leak)
 
-        # Assert Pydantic schema validation
         assert isinstance(report, ThreatIntelReport)
         assert report.raw_text == raw_leak
         assert "LockBit 3.0" in report.threat_actors
@@ -201,7 +238,6 @@ class TestThreatPipeline:
         assert report.processing_time_ms >= 0.0
         assert report.timestamp is not None
 
-        # Assert all_entities contains both regex and gliner sources
         sources = {entity.source for entity in report.all_entities}
         assert "regex" in sources
         assert "gliner" in sources
@@ -231,3 +267,123 @@ class TestThreatPipeline:
             assert isinstance(report, ThreatIntelReport)
             assert len(report.all_entities) > 0
             assert report.processing_time_ms >= 0
+
+
+# ==========================================
+# 4. STIX 2.1 Serializer Tests
+# ==========================================
+
+class TestSTIXExporter:
+    """Unit tests for STIX 2.1 bundle serialization."""
+
+    def test_export_to_stix_bundle_structure(self, sample_report: ThreatIntelReport) -> None:
+        bundle = export_to_stix(sample_report)
+        assert isinstance(bundle, dict)
+        assert bundle.get("type") == "bundle"
+        assert "objects" in bundle
+
+        objects = bundle["objects"]
+        types = [obj.get("type") for obj in objects]
+
+        assert "threat-actor" in types
+        assert "malware" in types
+        assert "vulnerability" in types
+        assert "identity" in types
+        assert "relationship" in types
+
+        # Check relationships
+        rels = [obj for obj in objects if obj.get("type") == "relationship"]
+        rel_types = {r.get("relationship_type") for r in rels}
+        assert "uses" in rel_types
+        assert "targets" in rel_types
+        assert "exploits" in rel_types
+
+
+# ==========================================
+# 5. Neo4j Graph Writer Tests
+# ==========================================
+
+class TestNeo4jWriter:
+    """Unit tests for Neo4j Threat Writer."""
+
+    def test_neo4j_unconfigured_graceful_fallback(self, sample_report: ThreatIntelReport) -> None:
+        writer = Neo4jThreatWriter(uri="bolt://invalid-host:7687", password="")
+        assert not writer.is_connected
+        result = writer.insert_threat_report(sample_report)
+        assert result is False
+
+    def test_neo4j_mock_transaction(self, sample_report: ThreatIntelReport) -> None:
+        mock_driver = MagicMock()
+        mock_session = MagicMock()
+        mock_driver.session.return_value.__enter__.return_value = mock_session
+
+        writer = Neo4jThreatWriter(driver=mock_driver)
+        assert writer.is_connected
+
+        result = writer.insert_threat_report(sample_report)
+        assert result is True
+        mock_session.execute_write.assert_called_once()
+
+
+# ==========================================
+# 6. FastAPI Endpoint Tests
+# ==========================================
+
+class TestFastAPIRoutes:
+    """Integration tests for FastAPI endpoints."""
+
+    def test_api_health(self, api_client: TestClient) -> None:
+        response = api_client.get("/api/health")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["status"] == "healthy"
+        assert "model_loaded" in data
+        assert "neo4j_connected" in data
+        assert "version" in data
+
+    def test_api_samples(self, api_client: TestClient) -> None:
+        response = api_client.get("/api/samples")
+        assert response.status_code == 200
+        data = response.json()
+        assert isinstance(data, list)
+        assert len(data) == 3
+        assert data[0]["id"] == "leak-001"
+
+    def test_api_analyze(self, api_client: TestClient) -> None:
+        # Patch the global pipeline's GLiNER to run fast and reliably
+        mock_gliner = MagicMock()
+        mock_gliner.extract.return_value = [
+            {"text": "LockBit 3.0", "label": "threat actor", "score": 0.96},
+            {"text": "St. Jude Memorial Health System", "label": "target organization", "score": 0.90},
+        ]
+        mock_gliner._model = "loaded"
+
+        orig_gliner = pipeline_instance.gliner_extractor
+        pipeline_instance.gliner_extractor = mock_gliner
+
+        try:
+            payload = {
+                "text": "LockBit 3.0 breached St. Jude Memorial Health System via CVE-2024-3094. C2 at 194.26.29.112.",
+                "save_to_graph": False,
+                "gliner_threshold": 0.45,
+            }
+
+            response = api_client.post("/api/analyze", json=payload)
+            assert response.status_code == 200
+            data = response.json()
+
+            assert "report" in data
+            assert "stix_bundle" in data
+            assert "graph_saved" in data
+
+            report = data["report"]
+            assert "LockBit 3.0" in report["threat_actors"]
+            assert "CVE-2024-3094" in report["cves"]
+            assert "194.26.29.112" in report["ip_addresses"]
+
+            stix = data["stix_bundle"]
+            assert stix["type"] == "bundle"
+            assert len(stix["objects"]) > 0
+
+        finally:
+            pipeline_instance.gliner_extractor = orig_gliner
