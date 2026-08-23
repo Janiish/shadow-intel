@@ -1,0 +1,20 @@
+[
+  {
+    "id": "leak-001",
+    "title": "LockBit 3.0 Ransomware Leak - Healthcare Infrastructure",
+    "source": "Dark Web Onion Forum / Ransom Blog",
+    "text": "[!] LOCKBIT 3.0 RANSOMWARE NOTIFICATION [!]\nWe have successfully infiltrated and exfiltrated 1.4 TB of confidential patient records, SQL databases, and PII from St. Jude Memorial Health System. Initial access was obtained by weaponizing CVE-2024-3094 on their edge gateway infrastructure. C2 exfiltration node established at 194.26.29.112. The victim management has 72 hours to pay 15 BTC to our wallet bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh before complete publication of database dumps."
+  },
+  {
+    "id": "leak-002",
+    "title": "AgentTesla Stealer Logs & Corporate Access Sale",
+    "source": "Telegram Underground Channel (@ShadowMarket_Dark)",
+    "text": "EXCLUSIVE LOGS DUMP: Fresh credentials and session cookies harvested via AgentTesla infostealer. Target entity: State Horizon Bank of India internal portal access, employee VPN logins, and SWIFT gateway credentials. Contact operator via Telegram @ShadowStealer_Dump. Price: ₹45,000 INR for single buyer or ₹12,000 per bundle. Immediate payment accepted via Indian UPI: cyberops.shadow@okaxis. Proof of balance available on request."
+  },
+  {
+    "id": "leak-003",
+    "title": "Zero-Day Remote Code Execution Auction - VPN Appliance",
+    "source": "Exploit Brokerage DarkNet Board",
+    "text": "SELLING: Unauthenticated Remote Code Execution (RCE) Exploit chain affecting FortiGate Edge Gateway SSL-VPN firmware v7.2 - v7.4. Bypass authentication and execute root shell via crafted HTTP POST packet. Proof of Concept binary proof SHA-256 hash: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855. Direct purchase price: 85 XMR. Send escrow deposit to Monero wallet: 888tNkZrPN6JsEgekjMnABU4TBzc2Dt29EPAvkFxbTNsLTnT3Turutc12tQjdXZD6QK2dyA31Kt5PxSU6BhznYFi6ET5KRF. Escrow verified only."
+  }
+]

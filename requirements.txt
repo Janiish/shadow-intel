@@ -1,0 +1,5 @@
+gliner>=0.2.13
+torch>=2.2.0
+pydantic>=2.7.0
+regex>=2024.4.16
+pytest>=8.0.0
