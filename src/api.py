@@ -1,7 +1,7 @@
 """
-FastAPI REST API endpoints for shadow-intel CTI extraction engine.
-Provides REST routes for analyzing unstructured threat text, retrieving STIX 2.1 bundles,
-and querying synthetic sample leak datasets.
+FastAPI REST API endpoints and web interface for shadow-intel CTI extraction engine.
+Provides REST routes and visual web UI for analyzing unstructured threat text,
+retrieving STIX 2.1 bundles, and querying synthetic sample leak datasets.
 """
 
 from __future__ import annotations
@@ -13,6 +13,8 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from src.graph_writer import Neo4jThreatWriter
@@ -22,9 +24,13 @@ from src.stix_exporter import export_to_stix
 
 logger = logging.getLogger(__name__)
 
+# Paths
+BASE_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = BASE_DIR / "static"
+
 # Initialize FastAPI application
 app = FastAPI(
-    title="shadow-intel API",
+    title="shadow-intel API & Cockpit",
     description="Hybrid Cyber Threat Intelligence Extraction & Graph Ingestion Engine",
     version="1.0.0",
     docs_url="/docs",
@@ -39,6 +45,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Mount static files for UI
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 # Global singleton pipeline and graph writer instances
 pipeline_instance = ThreatPipeline(lazy_load=True)
@@ -75,7 +85,16 @@ class HealthResponse(BaseModel):
     version: str = Field(default="1.0.0")
 
 
-# --- REST Routes ---
+# --- REST & UI Routes ---
+
+@app.get("/", include_in_schema=False)
+def serve_ui() -> FileResponse:
+    """Serve the interactive CTI Operations Cockpit UI."""
+    index_file = STATIC_DIR / "index.html"
+    if not index_file.exists():
+        raise HTTPException(status_code=404, detail="UI index file not found.")
+    return FileResponse(str(index_file))
+
 
 @app.get("/api/health", response_model=HealthResponse, tags=["System"])
 def get_health() -> HealthResponse:
@@ -128,7 +147,7 @@ def analyze_threat_text(payload: AnalyzeRequest) -> AnalyzeResponse:
 @app.get("/api/samples", tags=["Datasets"])
 def get_sample_leaks() -> list[dict[str, Any]]:
     """Retrieve pre-packaged synthetic dark web breach samples for testing and evaluation."""
-    data_path = Path(__file__).resolve().parent.parent / "data" / "sample_leaks.json"
+    data_path = BASE_DIR / "data" / "sample_leaks.json"
     if not data_path.exists():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
