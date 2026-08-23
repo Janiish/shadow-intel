@@ -2,6 +2,8 @@
 Pydantic v2 data models and contracts for the shadow-intel CTI engine.
 """
 
+from __future__ import annotations
+
 from datetime import datetime, timezone
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
@@ -29,6 +31,37 @@ class CryptoWallet(BaseModel):
 
     currency: str = Field(..., description="Cryptocurrency symbol or name (e.g., BTC, XMR)")
     address: str = Field(..., description="Cryptocurrency public destination address")
+
+
+class PlainEnglishAssessment(BaseModel):
+    """Consumer-facing plain-English threat assessment with risk score and actionable guidance."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    risk_score: int = Field(
+        ..., ge=0, le=100, description="Composite threat risk score (0 = safe, 100 = critical)"
+    )
+    threat_level: str = Field(
+        ..., description="Human-readable threat level: LOW, MEDIUM, HIGH, or CRITICAL"
+    )
+    threat_scenario: str = Field(
+        ..., description="Classified attack scenario (e.g., Ransomware & Extortion)"
+    )
+    plain_summary: str = Field(
+        ..., description="Plain-English explanation of the threat for non-technical users"
+    )
+    attacker_demands: list[str] = Field(
+        default_factory=list, description="What the attacker is trying to obtain (money, data, etc.)"
+    )
+    action_checklist: list[str] = Field(
+        default_factory=list, description="Step-by-step safety actions for victims"
+    )
+    it_questions: list[str] = Field(
+        default_factory=list, description="Pre-written questions to send to IT support"
+    )
+    complaint_draft: str = Field(
+        default="", description="Pre-filled cybercrime complaint text for law enforcement"
+    )
 
 
 class ThreatIntelReport(BaseModel):
@@ -71,4 +104,7 @@ class ThreatIntelReport(BaseModel):
     timestamp: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat(),
         description="ISO 8601 UTC timestamp of report generation",
+    )
+    plain_assessment: PlainEnglishAssessment | None = Field(
+        default=None, description="Consumer-facing plain-English threat assessment"
     )

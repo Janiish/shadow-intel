@@ -1,11 +1,13 @@
 /**
  * shadow-intel Frontend Operations Controller
- * Manages REST API communication, interactive canvas threat graph, and STIX 2.1 exports.
+ * Dual-Mode UI: Consumer Protection (Simple) + Security Analyst (Pro)
+ * Manages REST API, interactive threat graph, STIX exports, risk gauge, and complaint generation.
  */
 
 let samplesCache = [];
 let currentReport = null;
 let currentStix = null;
+let currentMode = 'simple'; // 'simple' or 'pro'
 
 // DOM Elements
 const rawTextarea = document.getElementById('raw-text');
@@ -13,23 +15,81 @@ const thresholdSlider = document.getElementById('gliner-threshold');
 const thresholdValue = document.getElementById('threshold-value');
 const saveToGraphToggle = document.getElementById('save-to-graph');
 const analyzeBtn = document.getElementById('analyze-btn');
+const analyzeBtnText = document.getElementById('analyze-btn-text');
 const latencyBadge = document.getElementById('latency-badge');
 const apiStatusDot = document.getElementById('api-status-dot');
 const apiStatusText = document.getElementById('api-status-text');
 const footerLatency = document.getElementById('footer-latency');
 const footerTimestamp = document.getElementById('footer-timestamp');
+const modeTag = document.getElementById('mode-tag');
+const inputPanelTitle = document.getElementById('input-panel-title');
+const inputLabel = document.getElementById('input-label');
 
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', async () => {
+    setupModeSwitcher();
     setupTabs();
     setupSlider();
     setupCanvas();
+    setupComplaintActions();
     await checkHealth();
     await loadSamples();
     setInterval(checkHealth, 15000);
 });
 
-// Tab Switching
+// =========================================
+// DUAL-MODE SWITCHER
+// =========================================
+function setupModeSwitcher() {
+    const simpleBtn = document.getElementById('mode-simple-btn');
+    const proBtn = document.getElementById('mode-pro-btn');
+
+    simpleBtn.addEventListener('click', () => switchMode('simple'));
+    proBtn.addEventListener('click', () => switchMode('pro'));
+}
+
+function switchMode(mode) {
+    currentMode = mode;
+    const simpleBtn = document.getElementById('mode-simple-btn');
+    const proBtn = document.getElementById('mode-pro-btn');
+    const simpleDeck = document.getElementById('simple-mode-deck');
+    const proDeck = document.getElementById('pro-mode-deck');
+    const proControls = document.getElementById('pro-controls');
+
+    if (mode === 'simple') {
+        simpleBtn.classList.add('active');
+        proBtn.classList.remove('active');
+        simpleDeck.classList.add('active');
+        simpleDeck.style.display = '';
+        proDeck.classList.remove('active');
+        proDeck.style.display = 'none';
+        proControls.style.display = 'none';
+
+        modeTag.textContent = 'CONSUMER GUARD';
+        inputPanelTitle.textContent = 'Paste Suspicious Message';
+        inputLabel.textContent = 'Paste any suspicious email, SMS, Telegram message, or dark web notice';
+        analyzeBtnText.textContent = 'Check If This Is A Scam';
+        analyzeBtn.querySelector('i').className = 'fas fa-shield-heart';
+    } else {
+        proBtn.classList.add('active');
+        simpleBtn.classList.remove('active');
+        proDeck.classList.add('active');
+        proDeck.style.display = '';
+        simpleDeck.classList.remove('active');
+        simpleDeck.style.display = 'none';
+        proControls.style.display = '';
+
+        modeTag.textContent = 'CTI COCKPIT';
+        inputPanelTitle.textContent = 'Raw Threat Ingestion';
+        inputLabel.textContent = 'Paste Dark Web Notice / Telegram Dump / Exploit Auction';
+        analyzeBtnText.textContent = 'Analyze Threat Intelligence';
+        analyzeBtn.querySelector('i').className = 'fas fa-crosshairs';
+    }
+}
+
+// =========================================
+// TAB SWITCHING (Pro Mode)
+// =========================================
 function setupTabs() {
     const tabBtns = document.querySelectorAll('.tab-btn');
     const tabPanels = document.querySelectorAll('.tab-panel');
@@ -59,7 +119,9 @@ function setupSlider() {
     });
 }
 
-// Check Backend Health
+// =========================================
+// API COMMUNICATION
+// =========================================
 async function checkHealth() {
     try {
         const res = await fetch('/api/health');
@@ -131,16 +193,19 @@ function copyToClipboard(text, btnElement) {
     });
 }
 
-// Analyze Threat Text
+// =========================================
+// ANALYZE HANDLER
+// =========================================
 analyzeBtn.addEventListener('click', async () => {
     const text = rawTextarea.value.trim();
     if (!text) {
-        alert('Please enter or select raw threat intelligence text.');
+        alert('Please enter or select a message to analyze.');
         return;
     }
 
     analyzeBtn.classList.add('loading');
-    analyzeBtn.innerHTML = '<i class="fas fa-satellite-dish fa-spin"></i> Analyzing Intelligence...';
+    const loadingText = currentMode === 'simple' ? 'Checking...' : 'Analyzing Intelligence...';
+    analyzeBtn.innerHTML = `<i class="fas fa-satellite-dish fa-spin"></i> ${loadingText}`;
 
     const payload = {
         text: text,
@@ -164,8 +229,10 @@ analyzeBtn.addEventListener('click', async () => {
         currentReport = data.report;
         currentStix = data.stix_bundle;
 
+        // Always populate both modes so switching is seamless
         populateReport(data.report);
         populateStix(data.stix_bundle);
+        populateConsumerMode(data.report);
         renderGraph(data.report);
 
         // Update Latency
@@ -177,11 +244,124 @@ analyzeBtn.addEventListener('click', async () => {
         alert('Error: ' + e.message);
     } finally {
         analyzeBtn.classList.remove('loading');
-        analyzeBtn.innerHTML = '<i class="fas fa-crosshairs"></i> Analyze Threat Intelligence';
+        const btnIcon = currentMode === 'simple' ? 'fa-shield-heart' : 'fa-crosshairs';
+        const btnLabel = currentMode === 'simple' ? 'Check If This Is A Scam' : 'Analyze Threat Intelligence';
+        analyzeBtn.innerHTML = `<i class="fas ${btnIcon}"></i> <span id="analyze-btn-text">${btnLabel}</span>`;
     }
 });
 
-// Populate IOC Cards & Badges
+// =========================================
+// CONSUMER MODE POPULATION
+// =========================================
+function populateConsumerMode(report) {
+    const assessment = report.plain_assessment;
+    if (!assessment) return;
+
+    // 1. Risk Gauge
+    updateRiskGauge(assessment.risk_score, assessment.threat_level);
+
+    // 2. Scenario Badge
+    const badge = document.getElementById('risk-scenario-badge');
+    const badgeText = document.getElementById('risk-scenario-text');
+    badge.className = 'risk-scenario-badge level-' + assessment.threat_level.toLowerCase();
+    badgeText.textContent = assessment.threat_scenario;
+
+    // Update badge icon
+    const badgeIcon = badge.querySelector('i');
+    const iconMap = {
+        'CRITICAL': 'fa-skull-crossbones',
+        'HIGH': 'fa-triangle-exclamation',
+        'MEDIUM': 'fa-exclamation-circle',
+        'LOW': 'fa-check-circle'
+    };
+    badgeIcon.className = 'fas ' + (iconMap[assessment.threat_level] || 'fa-question-circle');
+
+    // 3. Summary Card
+    const summaryBody = document.getElementById('summary-body');
+    summaryBody.innerHTML = `<p style="line-height: 1.8;">${escapeHtml(assessment.plain_summary)}</p>`;
+
+    // 4. Demands Card
+    const demandsBody = document.getElementById('demands-body');
+    demandsBody.innerHTML = assessment.attacker_demands.map(d =>
+        `<div class="demand-item">${escapeHtml(d)}</div>`
+    ).join('');
+
+    // 5. Action Checklist Card
+    const actionsBody = document.getElementById('actions-body');
+    actionsBody.innerHTML = assessment.action_checklist.map((a, i) =>
+        `<div class="action-item"><strong>${i + 1}.</strong> <span>${escapeHtml(a)}</span></div>`
+    ).join('');
+
+    // 6. IT Questions Card
+    const itBody = document.getElementById('it-questions-body');
+    itBody.innerHTML = assessment.it_questions.map((q, i) =>
+        `<div class="question-item"><strong>Q${i + 1}.</strong> <span>${escapeHtml(q)}</span></div>`
+    ).join('');
+
+    // 7. Complaint Section
+    const complaintSection = document.getElementById('complaint-section');
+    complaintSection.style.display = '';
+    const complaintPreview = document.getElementById('complaint-preview');
+    complaintPreview.textContent = assessment.complaint_draft;
+}
+
+function updateRiskGauge(score, level) {
+    const arc = document.getElementById('risk-gauge-arc');
+    const scoreText = document.getElementById('risk-gauge-score');
+    const labelText = document.getElementById('risk-gauge-label');
+
+    // Arc total length (semicircle): ~251.2
+    const maxLen = 251.2;
+    const offset = maxLen - (score / 100) * maxLen;
+    arc.style.transition = 'stroke-dashoffset 1s ease-out, stroke 0.5s ease';
+    arc.setAttribute('stroke-dashoffset', offset);
+
+    // Color by level
+    const colorMap = {
+        'LOW': 'var(--accent-emerald)',
+        'MEDIUM': 'var(--warn-amber)',
+        'HIGH': 'var(--risk-orange)',
+        'CRITICAL': 'var(--threat-crimson)'
+    };
+    arc.setAttribute('stroke', colorMap[level] || 'var(--primary-cyan)');
+
+    scoreText.textContent = score;
+    labelText.textContent = level + ' RISK';
+}
+
+// =========================================
+// COMPLAINT ACTIONS
+// =========================================
+function setupComplaintActions() {
+    document.getElementById('copy-complaint-btn')?.addEventListener('click', function () {
+        const report = currentReport;
+        if (!report?.plain_assessment?.complaint_draft) return;
+        copyToClipboard(report.plain_assessment.complaint_draft, this);
+    });
+
+    document.getElementById('download-complaint-btn')?.addEventListener('click', function () {
+        const report = currentReport;
+        if (!report?.plain_assessment?.complaint_draft) return;
+        const blob = new Blob([report.plain_assessment.complaint_draft], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `cybercrime_complaint_${Date.now()}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('copy-it-questions-btn')?.addEventListener('click', function () {
+        const report = currentReport;
+        if (!report?.plain_assessment?.it_questions) return;
+        const text = report.plain_assessment.it_questions.map((q, i) => `${i + 1}. ${q}`).join('\n');
+        copyToClipboard(text, this);
+    });
+}
+
+// =========================================
+// PRO MODE: IOC CARDS & BADGES
+// =========================================
 function populateReport(report) {
     document.getElementById('count-actors').textContent = report.threat_actors.length;
     document.getElementById('count-malware').textContent = report.malware_families.length;

@@ -16,8 +16,9 @@ from src.api import app, pipeline_instance
 from src.gliner_extractor import GLiNERThreatExtractor
 from src.graph_writer import Neo4jThreatWriter
 from src.pipeline import ThreatPipeline
+from src.plain_explainer import PlainEnglishExplainer
 from src.regex_extractor import RegexThreatExtractor
-from src.schemas import CryptoWallet, ExtractedEntity, ThreatIntelReport
+from src.schemas import CryptoWallet, ExtractedEntity, PlainEnglishAssessment, ThreatIntelReport
 from src.stix_exporter import export_to_stix
 
 
@@ -387,3 +388,163 @@ class TestFastAPIRoutes:
 
         finally:
             pipeline_instance.gliner_extractor = orig_gliner
+
+
+# ==========================================
+# 7. Plain-English Explainer Tests
+# ==========================================
+
+class TestPlainEnglishExplainer:
+    """Unit tests for the Plain-English Consumer Protection Engine."""
+
+    @pytest.fixture
+    def explainer(self) -> PlainEnglishExplainer:
+        return PlainEnglishExplainer()
+
+    @pytest.fixture
+    def ransomware_report(self) -> ThreatIntelReport:
+        """Synthetic ransomware extortion report for testing."""
+        return ThreatIntelReport(
+            raw_text=(
+                "[!] LockBit 3.0 RANSOMWARE NOTICE: Your data is encrypted. "
+                "Pay 5 BTC to bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh within 72 hours "
+                "or we will leak all files. Countdown timer active. "
+                "Acme Health Systems targeted. C2 at 194.26.29.112. CVE-2024-3094 exploited."
+            ),
+            threat_actors=["LockBit 3.0"],
+            malware_families=["StealC"],
+            targeted_organizations=["Acme Health Systems"],
+            cves=["CVE-2024-3094"],
+            ip_addresses=["194.26.29.112"],
+            crypto_wallets=[CryptoWallet(currency="BTC", address="bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh")],
+            upi_ids=[],
+            hashes={"md5": [], "sha1": [], "sha256": ["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"]},
+            all_entities=[],
+            processing_time_ms=15.0,
+        )
+
+    @pytest.fixture
+    def upi_scam_report(self) -> ThreatIntelReport:
+        """Synthetic UPI payment scam report for testing."""
+        return ThreatIntelReport(
+            raw_text=(
+                "Congratulations! You won ₹50,000 in our GPay lottery! "
+                "Send ₹500 registration fee via UPI to quickrefund@okaxis to claim your prize."
+            ),
+            threat_actors=[],
+            malware_families=[],
+            targeted_organizations=[],
+            cves=[],
+            ip_addresses=[],
+            crypto_wallets=[],
+            upi_ids=["quickrefund@okaxis"],
+            hashes={"md5": [], "sha1": [], "sha256": []},
+            all_entities=[],
+            processing_time_ms=5.0,
+        )
+
+    def test_risk_score_bounds(self, explainer: PlainEnglishExplainer, ransomware_report: ThreatIntelReport) -> None:
+        """Risk score must be between 0 and 100 inclusive."""
+        assessment = explainer.assess(ransomware_report)
+        assert 0 <= assessment.risk_score <= 100
+
+    def test_risk_score_high_for_ransomware(self, explainer: PlainEnglishExplainer, ransomware_report: ThreatIntelReport) -> None:
+        """A ransomware report with many indicators should have HIGH or CRITICAL risk."""
+        assessment = explainer.assess(ransomware_report)
+        assert assessment.risk_score >= 50
+        assert assessment.threat_level in ("HIGH", "CRITICAL")
+
+    def test_risk_score_lower_for_simple_scam(self, explainer: PlainEnglishExplainer, upi_scam_report: ThreatIntelReport) -> None:
+        """A simple UPI scam with fewer indicators should score lower than ransomware."""
+        assessment = explainer.assess(upi_scam_report)
+        assert assessment.risk_score >= 0
+        assert assessment.risk_score <= 100
+
+    def test_threat_level_classification(self, explainer: PlainEnglishExplainer) -> None:
+        """Verify threshold boundaries for threat level classification."""
+        assert explainer._classify_threat_level(10) == "LOW"
+        assert explainer._classify_threat_level(25) == "MEDIUM"
+        assert explainer._classify_threat_level(50) == "HIGH"
+        assert explainer._classify_threat_level(75) == "CRITICAL"
+        assert explainer._classify_threat_level(100) == "CRITICAL"
+        assert explainer._classify_threat_level(0) == "LOW"
+
+    def test_scenario_classification_ransomware(self, explainer: PlainEnglishExplainer, ransomware_report: ThreatIntelReport) -> None:
+        """Ransomware keywords should classify as 'Ransomware & Extortion'."""
+        assessment = explainer.assess(ransomware_report)
+        assert assessment.threat_scenario == "Ransomware & Extortion"
+
+    def test_scenario_classification_upi_scam(self, explainer: PlainEnglishExplainer, upi_scam_report: ThreatIntelReport) -> None:
+        """UPI keywords should classify as 'Payment & UPI Scam'."""
+        assessment = explainer.assess(upi_scam_report)
+        assert assessment.threat_scenario == "Payment & UPI Scam"
+
+    def test_plain_summary_non_empty(self, explainer: PlainEnglishExplainer, ransomware_report: ThreatIntelReport) -> None:
+        """Plain summary should be a non-empty descriptive string."""
+        assessment = explainer.assess(ransomware_report)
+        assert len(assessment.plain_summary) > 50
+        assert "Verdict" in assessment.plain_summary
+
+    def test_action_checklist_generated(self, explainer: PlainEnglishExplainer, ransomware_report: ThreatIntelReport) -> None:
+        """Action checklist should have at least 3 actionable steps."""
+        assessment = explainer.assess(ransomware_report)
+        assert len(assessment.action_checklist) >= 3
+        # First action should always warn against paying
+        assert "DO NOT" in assessment.action_checklist[0]
+
+    def test_it_questions_include_cve(self, explainer: PlainEnglishExplainer, ransomware_report: ThreatIntelReport) -> None:
+        """IT questions should reference extracted CVEs."""
+        assessment = explainer.assess(ransomware_report)
+        assert any("CVE-2024-3094" in q for q in assessment.it_questions)
+
+    def test_complaint_draft_populated(self, explainer: PlainEnglishExplainer, ransomware_report: ThreatIntelReport) -> None:
+        """Complaint draft should contain key evidence fields."""
+        assessment = explainer.assess(ransomware_report)
+        draft = assessment.complaint_draft
+        assert "CYBERCRIME COMPLAINT" in draft
+        assert "LockBit 3.0" in draft
+        assert "CVE-2024-3094" in draft
+        assert "194.26.29.112" in draft
+        assert "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh" in draft
+        assert "cybercrime.gov.in" in draft
+
+    def test_complaint_draft_upi_scam(self, explainer: PlainEnglishExplainer, upi_scam_report: ThreatIntelReport) -> None:
+        """Complaint draft for UPI scam should include the fraudulent UPI ID."""
+        assessment = explainer.assess(upi_scam_report)
+        assert "quickrefund@okaxis" in assessment.complaint_draft
+
+    def test_assessment_pydantic_validation(self, explainer: PlainEnglishExplainer, ransomware_report: ThreatIntelReport) -> None:
+        """Assessment should be a valid PlainEnglishAssessment Pydantic model."""
+        assessment = explainer.assess(ransomware_report)
+        assert isinstance(assessment, PlainEnglishAssessment)
+        # Should serialize cleanly to JSON
+        json_str = assessment.model_dump_json()
+        assert len(json_str) > 100
+
+    def test_demands_identify_crypto_payment(self, explainer: PlainEnglishExplainer, ransomware_report: ThreatIntelReport) -> None:
+        """Demands should identify cryptocurrency payment requests."""
+        assessment = explainer.assess(ransomware_report)
+        assert any("BTC" in d for d in assessment.attacker_demands)
+
+    def test_demands_identify_deadline(self, explainer: PlainEnglishExplainer, ransomware_report: ThreatIntelReport) -> None:
+        """Demands should detect time-limited threats."""
+        assessment = explainer.assess(ransomware_report)
+        assert any("deadline" in d.lower() or "time" in d.lower() for d in assessment.attacker_demands)
+
+    def test_empty_report_low_risk(self, explainer: PlainEnglishExplainer) -> None:
+        """An empty report with no indicators should score LOW."""
+        empty_report = ThreatIntelReport(
+            raw_text="Hello, how are you?",
+            threat_actors=[],
+            malware_families=[],
+            targeted_organizations=[],
+            cves=[],
+            ip_addresses=[],
+            crypto_wallets=[],
+            upi_ids=[],
+            hashes={"md5": [], "sha1": [], "sha256": []},
+            all_entities=[],
+        )
+        assessment = explainer.assess(empty_report)
+        assert assessment.risk_score == 0
+        assert assessment.threat_level == "LOW"

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from src.gliner_extractor import GLiNERThreatExtractor
+from src.plain_explainer import PlainEnglishExplainer
 from src.regex_extractor import RegexThreatExtractor
 from src.schemas import CryptoWallet, ExtractedEntity, ThreatIntelReport
 
@@ -49,6 +50,7 @@ class ThreatPipeline:
             device=device,
             lazy_load=lazy_load,
         )
+        self.plain_explainer = PlainEnglishExplainer()
 
     def analyze(
         self,
@@ -197,7 +199,7 @@ class ThreatPipeline:
         processing_time_ms = round((end_time - start_time) * 1000, 2)
         timestamp_now = datetime.now(timezone.utc).isoformat()
 
-        return ThreatIntelReport(
+        report = ThreatIntelReport(
             raw_text=raw_text,
             threat_actors=threat_actors,
             malware_families=malware_families,
@@ -211,6 +213,11 @@ class ThreatPipeline:
             processing_time_ms=processing_time_ms,
             timestamp=timestamp_now,
         )
+
+        # 7. Generate Plain-English Consumer Assessment
+        report.plain_assessment = self.plain_explainer.assess(report)
+
+        return report
 
 
 def main() -> None:

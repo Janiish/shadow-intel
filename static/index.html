@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>shadow-intel | Cyber Threat Intelligence Operations Cockpit</title>
-    <meta name="description" content="Enterprise Cyber Threat Intelligence Extraction & Graph Ingestion Engine powered by GLiNER and Deterministic Regex.">
+    <title>shadow-intel | Cyber Threat Intelligence & Scam Protection</title>
+    <meta name="description" content="AI-powered Cyber Threat Intelligence engine with Plain-English Scam Protection for everyone. Analyze suspicious messages, check scam risk, and generate police complaints.">
     <!-- Fonts & Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="stylesheet" href="/static/style.css">
@@ -18,7 +18,17 @@
                 <div class="logo-icon"><i class="fas fa-shield-virus"></i></div>
                 <div class="brand-title">shadow-<span>intel</span></div>
             </div>
-            <span class="system-tag">CTI COCKPIT</span>
+            <span class="system-tag" id="mode-tag">CONSUMER GUARD</span>
+        </div>
+
+        <!-- Dual-Mode Toggle -->
+        <div class="mode-switcher-dock">
+            <button class="mode-btn active" id="mode-simple-btn" data-mode="simple" title="Plain-English Scam Protection Mode">
+                <i class="fas fa-shield-heart"></i> Simple Mode
+            </button>
+            <button class="mode-btn" id="mode-pro-btn" data-mode="pro" title="Full Security Analyst Mode">
+                <i class="fas fa-terminal"></i> Pro Mode
+            </button>
         </div>
 
         <!-- 1-Click Sample Switcher -->
@@ -50,7 +60,7 @@
         <section class="ingestion-panel">
             <div class="panel-header">
                 <div class="panel-title">
-                    <i class="fas fa-terminal"></i> Raw Threat Ingestion
+                    <i class="fas fa-terminal"></i> <span id="input-panel-title">Paste Suspicious Message</span>
                 </div>
                 <div class="quick-actions">
                     <button class="icon-btn" id="clear-btn" title="Clear Editor"><i class="fas fa-trash-alt"></i> Clear</button>
@@ -58,11 +68,11 @@
             </div>
 
             <div class="editor-wrapper">
-                <label for="raw-text" class="editor-label">Paste Dark Web Notice / Telegram Dump / Exploit Auction</label>
-                <textarea id="raw-text" class="raw-textarea" placeholder="Paste unstructured breach text or threat intelligence here..." spellcheck="false"></textarea>
+                <label for="raw-text" class="editor-label" id="input-label">Paste any suspicious email, SMS, Telegram message, or dark web notice</label>
+                <textarea id="raw-text" class="raw-textarea" placeholder="Paste the suspicious message here... (blackmail email, scam SMS, ransomware note, threat notice)" spellcheck="false"></textarea>
             </div>
 
-            <div class="controls-card">
+            <div class="controls-card" id="pro-controls" style="display: none;">
                 <div class="slider-group">
                     <div class="slider-header">
                         <span class="slider-title">GLiNER NER Threshold</span>
@@ -84,190 +94,293 @@
             </div>
 
             <button id="analyze-btn" class="analyze-btn">
-                <i class="fas fa-crosshairs"></i> Analyze Threat Intelligence
+                <i class="fas fa-shield-heart"></i> <span id="analyze-btn-text">Check If This Is A Scam</span>
             </button>
         </section>
 
         <!-- RIGHT: INTELLIGENCE DECK -->
         <section class="intelligence-suite">
-            <div class="tabs-bar">
-                <div class="tab-list">
-                    <button class="tab-btn active" data-tab="tab-iocs">
-                        <i class="fas fa-layer-group"></i> IOC Inspection
-                    </button>
-                    <button class="tab-btn" data-tab="tab-graph">
-                        <i class="fas fa-project-diagram"></i> Threat Graph
-                    </button>
-                    <button class="tab-btn" data-tab="tab-stix">
-                        <i class="fas fa-code"></i> STIX 2.1 JSON
-                    </button>
-                </div>
-            </div>
 
-            <div class="tab-content-container">
-                
-                <!-- TAB 1: IOC INSPECTION -->
-                <div id="tab-iocs" class="tab-panel active">
-                    
-                    <!-- Metrics Summary Row -->
-                    <div class="metrics-row">
-                        <div class="metric-pill">
-                            <span class="metric-pill-title">Threat Actors</span>
-                            <span class="metric-pill-val" id="count-actors">0</span>
-                        </div>
-                        <div class="metric-pill">
-                            <span class="metric-pill-title">Malware Strains</span>
-                            <span class="metric-pill-val" id="count-malware">0</span>
-                        </div>
-                        <div class="metric-pill">
-                            <span class="metric-pill-title">Target Victims</span>
-                            <span class="metric-pill-val" id="count-targets">0</span>
-                        </div>
-                        <div class="metric-pill">
-                            <span class="metric-pill-title">CVEs</span>
-                            <span class="metric-pill-val" id="count-cves">0</span>
-                        </div>
-                        <div class="metric-pill">
-                            <span class="metric-pill-title">C2 IP Nodes</span>
-                            <span class="metric-pill-val" id="count-ips">0</span>
-                        </div>
-                        <div class="metric-pill">
-                            <span class="metric-pill-title">Crypto Wallets</span>
-                            <span class="metric-pill-val" id="count-wallets">0</span>
-                        </div>
-                        <div class="metric-pill">
-                            <span class="metric-pill-title">UPI IDs</span>
-                            <span class="metric-pill-val" id="count-upis">0</span>
-                        </div>
-                        <div class="metric-pill">
-                            <span class="metric-pill-title">Hashes</span>
-                            <span class="metric-pill-val" id="count-hashes">0</span>
-                        </div>
+            <!-- ================================================= -->
+            <!-- SIMPLE MODE: Consumer Protection Deck              -->
+            <!-- ================================================= -->
+            <div id="simple-mode-deck" class="mode-deck active">
+
+                <!-- Risk Meter Section -->
+                <div class="consumer-risk-section">
+                    <div class="risk-gauge-container">
+                        <svg class="risk-gauge" viewBox="0 0 200 120">
+                            <!-- Background arc -->
+                            <path d="M 20 110 A 80 80 0 0 1 180 110" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="14" stroke-linecap="round"/>
+                            <!-- Foreground arc (animated) -->
+                            <path id="risk-gauge-arc" d="M 20 110 A 80 80 0 0 1 180 110" fill="none" stroke="var(--accent-emerald)" stroke-width="14" stroke-linecap="round" stroke-dasharray="251.2" stroke-dashoffset="251.2"/>
+                            <!-- Score text -->
+                            <text id="risk-gauge-score" x="100" y="90" text-anchor="middle" font-family="Space Grotesk" font-size="36" font-weight="700" fill="var(--text-bright)">—</text>
+                            <text id="risk-gauge-label" x="100" y="112" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="var(--text-muted)">AWAITING ANALYSIS</text>
+                        </svg>
                     </div>
-
-                    <!-- Categorized Cards Grid -->
-                    <div class="ioc-grid">
-                        
-                        <!-- Threat Actors -->
-                        <div class="ioc-card">
-                            <div class="card-top-accent accent-crimson"></div>
-                            <div class="card-header">
-                                <div class="card-title"><i class="fas fa-user-ninja" style="color: var(--threat-crimson)"></i> Threat Actors</div>
-                            </div>
-                            <div id="card-actors" class="entity-badge-list">
-                                <span class="empty-chip-state">Awaiting analysis...</span>
-                            </div>
-                        </div>
-
-                        <!-- Malware Families -->
-                        <div class="ioc-card">
-                            <div class="card-top-accent accent-purple"></div>
-                            <div class="card-header">
-                                <div class="card-title"><i class="fas fa-virus" style="color: var(--accent-purple)"></i> Malware Strains</div>
-                            </div>
-                            <div id="card-malware" class="entity-badge-list">
-                                <span class="empty-chip-state">Awaiting analysis...</span>
-                            </div>
-                        </div>
-
-                        <!-- Targeted Organizations -->
-                        <div class="ioc-card">
-                            <div class="card-top-accent accent-amber"></div>
-                            <div class="card-header">
-                                <div class="card-title"><i class="fas fa-building" style="color: var(--warn-amber)"></i> Targeted Victims</div>
-                            </div>
-                            <div id="card-targets" class="entity-badge-list">
-                                <span class="empty-chip-state">Awaiting analysis...</span>
-                            </div>
-                        </div>
-
-                        <!-- CVE Vulnerabilities -->
-                        <div class="ioc-card">
-                            <div class="card-top-accent accent-orange"></div>
-                            <div class="card-header">
-                                <div class="card-title"><i class="fas fa-shield-halved" style="color: var(--risk-orange)"></i> CVE Identifiers</div>
-                            </div>
-                            <div id="card-cves" class="entity-badge-list">
-                                <span class="empty-chip-state">Awaiting analysis...</span>
-                            </div>
-                        </div>
-
-                        <!-- IPv4 Addresses -->
-                        <div class="ioc-card">
-                            <div class="card-top-accent accent-cyan"></div>
-                            <div class="card-header">
-                                <div class="card-title"><i class="fas fa-network-wired" style="color: var(--primary-cyan)"></i> IPv4 Infrastructure</div>
-                            </div>
-                            <div id="card-ips" class="entity-badge-list">
-                                <span class="empty-chip-state">Awaiting analysis...</span>
-                            </div>
-                        </div>
-
-                        <!-- Crypto Wallets -->
-                        <div class="ioc-card">
-                            <div class="card-top-accent accent-amber"></div>
-                            <div class="card-header">
-                                <div class="card-title"><i class="fab fa-bitcoin" style="color: #eab308"></i> Ransom & Payment Wallets</div>
-                            </div>
-                            <div id="card-wallets" class="entity-badge-list">
-                                <span class="empty-chip-state">Awaiting analysis...</span>
-                            </div>
-                        </div>
-
-                        <!-- Indian UPI IDs -->
-                        <div class="ioc-card">
-                            <div class="card-top-accent accent-emerald"></div>
-                            <div class="card-header">
-                                <div class="card-title"><i class="fas fa-receipt" style="color: var(--accent-emerald)"></i> Indian UPI Handles</div>
-                            </div>
-                            <div id="card-upis" class="entity-badge-list">
-                                <span class="empty-chip-state">Awaiting analysis...</span>
-                            </div>
-                        </div>
-
-                        <!-- Hashes -->
-                        <div class="ioc-card">
-                            <div class="card-top-accent accent-cyan"></div>
-                            <div class="card-header">
-                                <div class="card-title"><i class="fas fa-fingerprint" style="color: var(--primary-cyan)"></i> Cryptographic Hashes</div>
-                            </div>
-                            <div id="card-hashes" class="entity-badge-list">
-                                <span class="empty-chip-state">Awaiting analysis...</span>
-                            </div>
-                        </div>
-
+                    <div class="risk-scenario-badge" id="risk-scenario-badge">
+                        <i class="fas fa-question-circle"></i> <span id="risk-scenario-text">Paste a message and click "Check"</span>
                     </div>
                 </div>
 
-                <!-- TAB 2: THREAT GRAPH -->
-                <div id="tab-graph" class="tab-panel">
-                    <div class="graph-canvas-wrapper">
-                        <canvas id="graph-canvas"></canvas>
-                        <div class="graph-legend">
-                            <div class="legend-item"><span class="legend-dot" style="background: #ef4444"></span> Actor</div>
-                            <div class="legend-item"><span class="legend-dot" style="background: #a855f7"></span> Malware</div>
-                            <div class="legend-item"><span class="legend-dot" style="background: #f59e0b"></span> Victim</div>
-                            <div class="legend-item"><span class="legend-dot" style="background: #f97316"></span> CVE</div>
-                            <div class="legend-item"><span class="legend-dot" style="background: #00e5ff"></span> C2 IP</div>
-                            <div class="legend-item"><span class="legend-dot" style="background: #eab308"></span> Wallet</div>
-                            <div class="legend-item"><span class="legend-dot" style="background: #10b981"></span> UPI</div>
+                <!-- Consumer Cards -->
+                <div class="consumer-cards-grid">
+
+                    <!-- What Does This Mean? -->
+                    <div class="consumer-card" id="card-summary">
+                        <div class="consumer-card-header">
+                            <div class="consumer-card-icon"><i class="fas fa-comment-dots"></i></div>
+                            <h3>What Does This Message Mean?</h3>
+                        </div>
+                        <div class="consumer-card-body" id="summary-body">
+                            <p class="placeholder-text">Analysis results will appear here after you check a message.</p>
                         </div>
                     </div>
+
+                    <!-- What Do They Want? -->
+                    <div class="consumer-card" id="card-demands">
+                        <div class="consumer-card-header">
+                            <div class="consumer-card-icon icon-amber"><i class="fas fa-hand-holding-dollar"></i></div>
+                            <h3>What Are They Trying To Get?</h3>
+                        </div>
+                        <div class="consumer-card-body" id="demands-body">
+                            <p class="placeholder-text">Attacker demands and motives will appear here.</p>
+                        </div>
+                    </div>
+
+                    <!-- What Should I Do? -->
+                    <div class="consumer-card card-highlight" id="card-actions">
+                        <div class="consumer-card-header">
+                            <div class="consumer-card-icon icon-emerald"><i class="fas fa-list-check"></i></div>
+                            <h3>What You Should Do Right Now</h3>
+                        </div>
+                        <div class="consumer-card-body" id="actions-body">
+                            <p class="placeholder-text">Safety actions and next steps will appear here.</p>
+                        </div>
+                    </div>
+
+                    <!-- Questions for IT -->
+                    <div class="consumer-card" id="card-it-questions">
+                        <div class="consumer-card-header">
+                            <div class="consumer-card-icon icon-purple"><i class="fas fa-envelope-open-text"></i></div>
+                            <h3>Questions for Your IT Support</h3>
+                            <button class="icon-btn copy-card-btn" id="copy-it-questions-btn" title="Copy Questions"><i class="far fa-copy"></i> Copy</button>
+                        </div>
+                        <div class="consumer-card-body" id="it-questions-body">
+                            <p class="placeholder-text">Copy-pasteable questions for your IT team will appear here.</p>
+                        </div>
+                    </div>
+
                 </div>
 
-                <!-- TAB 3: STIX 2.1 JSON -->
-                <div id="tab-stix" class="tab-panel">
-                    <div class="stix-header-actions">
-                        <span style="font-family: var(--font-mono); color: var(--text-muted); font-size: 12px;">Standardized OASIS STIX 2.1 JSON Bundle</span>
+                <!-- Complaint Download Section -->
+                <div class="complaint-section" id="complaint-section" style="display: none;">
+                    <div class="complaint-header">
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <div class="consumer-card-icon icon-crimson"><i class="fas fa-file-shield"></i></div>
+                            <h3>Download Cybercrime Complaint Draft</h3>
+                        </div>
                         <div style="display: flex; gap: 8px;">
-                            <button id="copy-stix-btn" class="icon-btn"><i class="far fa-copy"></i> Copy STIX</button>
-                            <button id="download-stix-btn" class="icon-btn"><i class="fas fa-download"></i> Download .json</button>
+                            <button class="complaint-btn" id="copy-complaint-btn"><i class="far fa-copy"></i> Copy Text</button>
+                            <button class="complaint-btn primary" id="download-complaint-btn"><i class="fas fa-download"></i> Download .txt</button>
                         </div>
                     </div>
-                    <pre id="stix-code" class="stix-code-block">// Run analysis to generate and inspect STIX 2.1 bundle</pre>
+                    <pre id="complaint-preview" class="complaint-preview"></pre>
+                    <div class="complaint-portals">
+                        <span class="portal-label">Report to:</span>
+                        <a href="https://cybercrime.gov.in" target="_blank" class="portal-link">🇮🇳 cybercrime.gov.in</a>
+                        <a href="https://www.ic3.gov" target="_blank" class="portal-link">🇺🇸 ic3.gov</a>
+                        <a href="https://www.actionfraud.police.uk" target="_blank" class="portal-link">🇬🇧 actionfraud.police.uk</a>
+                    </div>
                 </div>
 
             </div>
+
+            <!-- ================================================= -->
+            <!-- PRO MODE: Full CTI Intelligence Suite               -->
+            <!-- ================================================= -->
+            <div id="pro-mode-deck" class="mode-deck" style="display: none;">
+                <div class="tabs-bar">
+                    <div class="tab-list">
+                        <button class="tab-btn active" data-tab="tab-iocs">
+                            <i class="fas fa-layer-group"></i> IOC Inspection
+                        </button>
+                        <button class="tab-btn" data-tab="tab-graph">
+                            <i class="fas fa-project-diagram"></i> Threat Graph
+                        </button>
+                        <button class="tab-btn" data-tab="tab-stix">
+                            <i class="fas fa-code"></i> STIX 2.1 JSON
+                        </button>
+                    </div>
+                </div>
+
+                <div class="tab-content-container">
+                    
+                    <!-- TAB 1: IOC INSPECTION -->
+                    <div id="tab-iocs" class="tab-panel active">
+                        
+                        <!-- Metrics Summary Row -->
+                        <div class="metrics-row">
+                            <div class="metric-pill">
+                                <span class="metric-pill-title">Threat Actors</span>
+                                <span class="metric-pill-val" id="count-actors">0</span>
+                            </div>
+                            <div class="metric-pill">
+                                <span class="metric-pill-title">Malware Strains</span>
+                                <span class="metric-pill-val" id="count-malware">0</span>
+                            </div>
+                            <div class="metric-pill">
+                                <span class="metric-pill-title">Target Victims</span>
+                                <span class="metric-pill-val" id="count-targets">0</span>
+                            </div>
+                            <div class="metric-pill">
+                                <span class="metric-pill-title">CVEs</span>
+                                <span class="metric-pill-val" id="count-cves">0</span>
+                            </div>
+                            <div class="metric-pill">
+                                <span class="metric-pill-title">C2 IP Nodes</span>
+                                <span class="metric-pill-val" id="count-ips">0</span>
+                            </div>
+                            <div class="metric-pill">
+                                <span class="metric-pill-title">Crypto Wallets</span>
+                                <span class="metric-pill-val" id="count-wallets">0</span>
+                            </div>
+                            <div class="metric-pill">
+                                <span class="metric-pill-title">UPI IDs</span>
+                                <span class="metric-pill-val" id="count-upis">0</span>
+                            </div>
+                            <div class="metric-pill">
+                                <span class="metric-pill-title">Hashes</span>
+                                <span class="metric-pill-val" id="count-hashes">0</span>
+                            </div>
+                        </div>
+
+                        <!-- Categorized Cards Grid -->
+                        <div class="ioc-grid">
+                            
+                            <!-- Threat Actors -->
+                            <div class="ioc-card">
+                                <div class="card-top-accent accent-crimson"></div>
+                                <div class="card-header">
+                                    <div class="card-title"><i class="fas fa-user-ninja" style="color: var(--threat-crimson)"></i> Threat Actors</div>
+                                </div>
+                                <div id="card-actors" class="entity-badge-list">
+                                    <span class="empty-chip-state">Awaiting analysis...</span>
+                                </div>
+                            </div>
+
+                            <!-- Malware Families -->
+                            <div class="ioc-card">
+                                <div class="card-top-accent accent-purple"></div>
+                                <div class="card-header">
+                                    <div class="card-title"><i class="fas fa-virus" style="color: var(--accent-purple)"></i> Malware Strains</div>
+                                </div>
+                                <div id="card-malware" class="entity-badge-list">
+                                    <span class="empty-chip-state">Awaiting analysis...</span>
+                                </div>
+                            </div>
+
+                            <!-- Targeted Organizations -->
+                            <div class="ioc-card">
+                                <div class="card-top-accent accent-amber"></div>
+                                <div class="card-header">
+                                    <div class="card-title"><i class="fas fa-building" style="color: var(--warn-amber)"></i> Targeted Victims</div>
+                                </div>
+                                <div id="card-targets" class="entity-badge-list">
+                                    <span class="empty-chip-state">Awaiting analysis...</span>
+                                </div>
+                            </div>
+
+                            <!-- CVE Vulnerabilities -->
+                            <div class="ioc-card">
+                                <div class="card-top-accent accent-orange"></div>
+                                <div class="card-header">
+                                    <div class="card-title"><i class="fas fa-shield-halved" style="color: var(--risk-orange)"></i> CVE Identifiers</div>
+                                </div>
+                                <div id="card-cves" class="entity-badge-list">
+                                    <span class="empty-chip-state">Awaiting analysis...</span>
+                                </div>
+                            </div>
+
+                            <!-- IPv4 Addresses -->
+                            <div class="ioc-card">
+                                <div class="card-top-accent accent-cyan"></div>
+                                <div class="card-header">
+                                    <div class="card-title"><i class="fas fa-network-wired" style="color: var(--primary-cyan)"></i> IPv4 Infrastructure</div>
+                                </div>
+                                <div id="card-ips" class="entity-badge-list">
+                                    <span class="empty-chip-state">Awaiting analysis...</span>
+                                </div>
+                            </div>
+
+                            <!-- Crypto Wallets -->
+                            <div class="ioc-card">
+                                <div class="card-top-accent accent-amber"></div>
+                                <div class="card-header">
+                                    <div class="card-title"><i class="fab fa-bitcoin" style="color: #eab308"></i> Ransom & Payment Wallets</div>
+                                </div>
+                                <div id="card-wallets" class="entity-badge-list">
+                                    <span class="empty-chip-state">Awaiting analysis...</span>
+                                </div>
+                            </div>
+
+                            <!-- Indian UPI IDs -->
+                            <div class="ioc-card">
+                                <div class="card-top-accent accent-emerald"></div>
+                                <div class="card-header">
+                                    <div class="card-title"><i class="fas fa-receipt" style="color: var(--accent-emerald)"></i> Indian UPI Handles</div>
+                                </div>
+                                <div id="card-upis" class="entity-badge-list">
+                                    <span class="empty-chip-state">Awaiting analysis...</span>
+                                </div>
+                            </div>
+
+                            <!-- Hashes -->
+                            <div class="ioc-card">
+                                <div class="card-top-accent accent-cyan"></div>
+                                <div class="card-header">
+                                    <div class="card-title"><i class="fas fa-fingerprint" style="color: var(--primary-cyan)"></i> Cryptographic Hashes</div>
+                                </div>
+                                <div id="card-hashes" class="entity-badge-list">
+                                    <span class="empty-chip-state">Awaiting analysis...</span>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: THREAT GRAPH -->
+                    <div id="tab-graph" class="tab-panel">
+                        <div class="graph-canvas-wrapper">
+                            <canvas id="graph-canvas"></canvas>
+                            <div class="graph-legend">
+                                <div class="legend-item"><span class="legend-dot" style="background: #ef4444"></span> Actor</div>
+                                <div class="legend-item"><span class="legend-dot" style="background: #a855f7"></span> Malware</div>
+                                <div class="legend-item"><span class="legend-dot" style="background: #f59e0b"></span> Victim</div>
+                                <div class="legend-item"><span class="legend-dot" style="background: #f97316"></span> CVE</div>
+                                <div class="legend-item"><span class="legend-dot" style="background: #00e5ff"></span> C2 IP</div>
+                                <div class="legend-item"><span class="legend-dot" style="background: #eab308"></span> Wallet</div>
+                                <div class="legend-item"><span class="legend-dot" style="background: #10b981"></span> UPI</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: STIX 2.1 JSON -->
+                    <div id="tab-stix" class="tab-panel">
+                        <div class="stix-header-actions">
+                            <span style="font-family: var(--font-mono); color: var(--text-muted); font-size: 12px;">Standardized OASIS STIX 2.1 JSON Bundle</span>
+                            <div style="display: flex; gap: 8px;">
+                                <button id="copy-stix-btn" class="icon-btn"><i class="far fa-copy"></i> Copy STIX</button>
+                                <button id="download-stix-btn" class="icon-btn"><i class="fas fa-download"></i> Download .json</button>
+                            </div>
+                        </div>
+                        <pre id="stix-code" class="stix-code-block">// Run analysis to generate and inspect STIX 2.1 bundle</pre>
+                    </div>
+
+                </div>
+            </div>
+
         </section>
 
     </main>
